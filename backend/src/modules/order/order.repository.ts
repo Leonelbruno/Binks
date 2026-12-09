@@ -1,6 +1,8 @@
+
 import type { Database, Queryable } from "../../shared/database/queryable.js";
 
 export const ORDER_SOURCES = ["LOCAL", "WHATSAPP", "PEDIDOS_YA"] as const;
+
 export const ORDER_STATUSES = [
   "IN_PROGRESS",
   "READY",
@@ -61,6 +63,7 @@ type OrderRow = {
 
 type OrderItemRow = {
   id: number;
+  order_id: number;
   variant_id: number;
   product_name: string;
   variant_name: string;
@@ -73,7 +76,7 @@ const ORDER_COLUMNS =
   "id, business_id, order_number, source, status, total_cents, created_at, updated_at";
 
 const ITEM_COLUMNS =
-  "id, variant_id, product_name, variant_name, quantity, unit_price_cents, subtotal_cents";
+  "id, order_id, variant_id, product_name, variant_name, quantity, unit_price_cents, subtotal_cents";
 
 function toOrderItem(row: OrderItemRow): OrderItem {
   return {
@@ -107,18 +110,23 @@ async function loadOrder(
   orderId: number,
 ): Promise<Order | null> {
   const orderResult = await db.query<OrderRow>(
-    `SELECT ${ORDER_COLUMNS} FROM orders WHERE business_id = $1 AND id = $2`,
+    `SELECT ${ORDER_COLUMNS}
+     FROM orders
+     WHERE business_id = $1 AND id = $2`,
     [businessId, orderId],
   );
+
   const orderRow = orderResult.rows[0];
   if (!orderRow) return null;
 
   const itemsResult = await db.query<OrderItemRow>(
-    `SELECT ${ITEM_COLUMNS} FROM order_item
+    `SELECT ${ITEM_COLUMNS}
+     FROM order_item
      WHERE business_id = $1 AND order_id = $2
      ORDER BY id`,
     [businessId, orderId],
   );
+
   return toOrder(orderRow, itemsResult.rows);
 }
 
@@ -127,12 +135,14 @@ async function nextOrderNumber(
   businessId: number,
 ): Promise<number> {
   const { rows } = await db.query<{ last_number: number }>(
-    `INSERT INTO order_counter (business_id, last_number) VALUES ($1, 1)
+    `INSERT INTO order_counter (business_id, last_number)
+     VALUES ($1, 1)
      ON CONFLICT (business_id)
      DO UPDATE SET last_number = order_counter.last_number + 1
      RETURNING last_number`,
     [businessId],
   );
+
   return rows[0]!.last_number;
 }
 
@@ -163,18 +173,25 @@ async function insertItems(
 }
 
 export function createOrderRepository(db: Database) {
-  async function create(businessId: number, input: NewOrder): Promise<Order> {
+  async function create(
+    businessId: number,
+    input: NewOrder,
+  ): Promise<Order> {
     const client = await db.connect();
+
     try {
       await client.query("BEGIN");
 
       const orderNumber = await nextOrderNumber(client, businessId);
+
       const { rows } = await client.query<{ id: number }>(
-        `INSERT INTO orders (business_id, order_number, source, status, total_cents)
+        `INSERT INTO orders
+           (business_id, order_number, source, status, total_cents)
          VALUES ($1, $2, $3, $4, 0)
          RETURNING id`,
         [businessId, orderNumber, input.source, input.status],
       );
+
       const orderId = rows[0]!.id;
 
       await insertItems(client, businessId, orderId, input.items);
@@ -182,14 +199,18 @@ export function createOrderRepository(db: Database) {
       await client.query(
         `UPDATE orders
          SET total_cents = (
-           SELECT COALESCE(SUM(subtotal_cents), 0) FROM order_item WHERE order_id = $2
+           SELECT COALESCE(SUM(subtotal_cents), 0)
+           FROM order_item
+           WHERE order_id = $2
          )
          WHERE business_id = $1 AND id = $2`,
         [businessId, orderId],
       );
 
       const order = await loadOrder(client, businessId, orderId);
+
       await client.query("COMMIT");
+
       return order!;
     } catch (error) {
       await client.query("ROLLBACK");
@@ -206,7 +227,90 @@ export function createOrderRepository(db: Database) {
     return loadOrder(db, businessId, orderId);
   }
 
-  return { create, findById };
+  async function list(
+    businessId: number,
+    filters: { status?: OrderStatus } = {},
+  ): Promise<Order[]> {
+    const values: unknown[] = [businessId];
+    let where = "business_id = $1";
+
+    if (filters.status) {
+      values.push(filters.status);
+      where += ` AND status = $${values.length}`;
+    }
+
+    const { rows: orderRows } = await db.query<OrderRow>(
+      `SELECT ${ORDER_COLUMNS}
+       FROM orders
+       WHERE ${where}
+       ORDER BY created_at DESC, id DESC`,
+      values,
+    );
+
+    if (orderRows.length === 0) return [];
+
+    const orderIds = orderRows.map((order) => order.id);
+
+    const { rows: itemRows } = await db.query<OrderItemRow>(
+      `SELECT ${ITEM_COLUMNS}
+       FROM order_item
+       WHERE business_id = $1
+         AND order_id = ANY($2::int[])
+       ORDER BY order_id, id`,
+      [businessId, orderIds],
+    );
+
+    const itemsByOrderId = new Map<number, OrderItemRow[]>();
+
+    for (const item of itemRows) {
+      const current = itemsByOrderId.get(item.order_id);
+
+      if (current) {
+        current.push(item);
+      } else {
+        itemsByOrderId.set(item.order_id, [item]);
+      }
+    }
+
+    return orderRows.map((order) =>
+      toOrder(order, itemsByOrderId.get(order.id) ?? []),
+    );
+  }
+
+  async function updateStatus(
+    businessId: number,
+    orderId: number,
+    status: OrderStatus,
+  ): Promise<Order | null> {
+    const { rows } = await db.query<OrderRow>(
+      `UPDATE orders
+       SET status = $3, updated_at = now()
+       WHERE business_id = $1 AND id = $2
+       RETURNING ${ORDER_COLUMNS}`,
+      [businessId, orderId, status],
+    );
+
+    const orderRow = rows[0];
+
+    if (!orderRow) return null;
+
+    const { rows: items } = await db.query<OrderItemRow>(
+      `SELECT ${ITEM_COLUMNS}
+       FROM order_item
+       WHERE business_id = $1 AND order_id = $2
+       ORDER BY id`,
+      [businessId, orderId],
+    );
+
+    return toOrder(orderRow, items);
+  }
+
+  return {
+    create,
+    findById,
+    list,
+    updateStatus,
+  };
 }
 
 export type OrderRepository = ReturnType<typeof createOrderRepository>;

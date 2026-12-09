@@ -94,6 +94,19 @@ async function newVariant(
 
 function url(businessId: number | string): string {
     return `/api/businesses/${businessId}/orders`;
+}async function createTestOrder(
+    businessId: number,
+    variantId: number,
+) {
+    const response = await request(app)
+        .post(url(businessId))
+        .send({
+            items: [{ variantId, quantity: 1 }],
+        });
+
+    expect(response.status).toBe(201);
+
+    return response.body.data;
 }
 
 describe("API de pedidos", () => {
@@ -309,4 +322,121 @@ describe("API de pedidos", () => {
     expect(response.status).toBe(409);
     expect(response.body.error.code).toBe("CONFLICT");
 });
+
+it("GET lista los pedidos del negocio sin mezclar otros negocios", async () => {
+    const businessA = await newBusiness();
+    const businessB = await newBusiness();
+
+    const variantA = await newVariant(businessA);
+    const variantB = await newVariant(businessB);
+
+    const orderA = await createTestOrder(businessA, variantA);
+    await createTestOrder(businessB, variantB);
+
+    const response = await request(app).get(url(businessA));
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toHaveLength(1);
+    expect(response.body.data[0].id).toBe(orderA.id);
+});
+
+it("GET filtra los pedidos por estado", async () => {
+    const business = await newBusiness();
+    const variant = await newVariant(business);
+
+    const order = await createTestOrder(business, variant);
+    await createTestOrder(business, variant);
+
+    await request(app)
+        .patch(`${url(business)}/${order.id}/status`)
+        .send({ status: "READY" });
+
+    const response = await request(app)
+        .get(`${url(business)}?status=READY`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toHaveLength(1);
+    expect(response.body.data[0].id).toBe(order.id);
+});
+
+it("GET devuelve 400 si el filtro de estado no es válido", async () => {
+    const business = await newBusiness();
+
+    const response = await request(app)
+        .get(`${url(business)}?status=INVALID`);
+
+    expect(response.status).toBe(400);
+});
+
+it("GET devuelve 404 si el negocio no existe", async () => {
+    const response = await request(app)
+        .get(url(2147483647));
+
+    expect(response.status).toBe(404);
+});
+
+it("PATCH actualiza el estado de un pedido", async () => {
+    const business = await newBusiness();
+    const variant = await newVariant(business);
+    const order = await createTestOrder(business, variant);
+
+    const response = await request(app)
+        .patch(`${url(business)}/${order.id}/status`)
+        .send({ status: "READY" });
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toMatchObject({
+        id: order.id,
+        status: "READY",
+    });
+    expect(response.body.data.items).toHaveLength(1);
+});
+
+it("PATCH devuelve 409 si la transición de estado no está permitida", async () => {
+    const business = await newBusiness();
+    const variant = await newVariant(business);
+    const order = await createTestOrder(business, variant);
+
+    const response = await request(app)
+        .patch(`${url(business)}/${order.id}/status`)
+        .send({ status: "DELIVERED" });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe("CONFLICT");
+});
+
+it("PATCH devuelve 404 si el pedido no existe", async () => {
+    const business = await newBusiness();
+
+    const response = await request(app)
+        .patch(`${url(business)}/2147483647/status`)
+        .send({ status: "READY" });
+
+    expect(response.status).toBe(404);
+});
+
+it("PATCH devuelve 404 si el pedido pertenece a otro negocio", async () => {
+    const businessA = await newBusiness();
+    const businessB = await newBusiness();
+
+    const variantB = await newVariant(businessB);
+    const orderB = await createTestOrder(businessB, variantB);
+
+    const response = await request(app)
+        .patch(`${url(businessA)}/${orderB.id}/status`)
+        .send({ status: "READY" });
+
+    expect(response.status).toBe(404);
+});
+
+it("PATCH devuelve 400 si el nuevo estado no es válido", async () => {
+    const business = await newBusiness();
+
+    const response = await request(app)
+        .patch(`${url(business)}/1/status`)
+        .send({ status: "INVALID" });
+
+    expect(response.status).toBe(400);
+});
+
 });

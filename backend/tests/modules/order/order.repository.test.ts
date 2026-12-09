@@ -199,6 +199,7 @@ describe("order repository", () => {
       "UPDATE product_variant SET name = 'Renombrada', price_cents = 9999 WHERE id = $1",
       [variant],
     );
+
     const found = await repo.findById(business, order.id);
 
     expect(found?.items[0]).toMatchObject({
@@ -207,5 +208,133 @@ describe("order repository", () => {
       subtotalCents: 1500,
     });
     expect(found?.totalCents).toBe(1500);
+  });
+
+  it("list devuelve los pedidos del negocio con sus items ordenados por fecha", async () => {
+    const business = await newBusiness();
+    const otherBusiness = await newBusiness();
+
+    const variant = await newVariant(business);
+    const otherVariant = await newVariant(otherBusiness);
+
+    const older = await repo.create(
+      business,
+      orderInput([item(variant)]),
+    );
+
+    const newer = await repo.create(
+      business,
+      {
+        ...orderInput([item(variant, 2)]),
+        status: "READY",
+      },
+    );
+
+    await repo.create(
+      otherBusiness,
+      orderInput([item(otherVariant)]),
+    );
+
+    await db.query(
+      "UPDATE orders SET created_at = now() - INTERVAL '2 minutes' WHERE business_id = $1 AND id = $2",
+      [business, older.id],
+    );
+
+    await db.query(
+      "UPDATE orders SET created_at = now() - INTERVAL '1 minute' WHERE business_id = $1 AND id = $2",
+      [business, newer.id],
+    );
+
+    const orders = await repo.list(business);
+
+    expect(orders.map((order) => order.id)).toEqual([
+      newer.id,
+      older.id,
+    ]);
+
+    expect(orders[0]!.items).toHaveLength(1);
+    expect(orders[0]!.items[0]!.quantity).toBe(2);
+  });
+
+  it("list filtra por estado y devuelve una lista vacía si no hay coincidencias", async () => {
+    const business = await newBusiness();
+    const variant = await newVariant(business);
+
+    await repo.create(
+      business,
+      orderInput([item(variant)]),
+    );
+
+    const ready = await repo.create(
+      business,
+      {
+        ...orderInput([item(variant)]),
+        status: "READY",
+      },
+    );
+
+    const filtered = await repo.list(business, {
+      status: "READY",
+    });
+
+    expect(filtered).toHaveLength(1);
+    expect(filtered[0]!.id).toBe(ready.id);
+
+    const empty = await repo.list(business, {
+      status: "CANCELLED",
+    });
+
+    expect(empty).toEqual([]);
+  });
+
+  it("updateStatus actualiza el estado y devuelve el pedido con sus items", async () => {
+    const business = await newBusiness();
+    const variant = await newVariant(business);
+
+    const order = await repo.create(
+      business,
+      orderInput([item(variant, 2)]),
+    );
+
+    const updated = await repo.updateStatus(
+      business,
+      order.id,
+      "READY",
+    );
+
+    expect(updated).toMatchObject({
+      id: order.id,
+      status: "READY",
+      totalCents: 2000,
+    });
+
+    expect(updated?.items).toHaveLength(1);
+
+    const persisted = await repo.findById(
+      business,
+      order.id,
+    );
+
+    expect(persisted?.status).toBe("READY");
+  });
+
+  it("updateStatus devuelve null si el pedido no pertenece al negocio", async () => {
+    const businessA = await newBusiness();
+    const businessB = await newBusiness();
+
+    const variant = await newVariant(businessB);
+
+    const order = await repo.create(
+      businessB,
+      orderInput([item(variant)]),
+    );
+
+    const result = await repo.updateStatus(
+      businessA,
+      order.id,
+      "READY",
+    );
+
+    expect(result).toBeNull();
   });
 });
