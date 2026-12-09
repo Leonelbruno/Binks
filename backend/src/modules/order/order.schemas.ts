@@ -1,12 +1,19 @@
+
 import { z } from "zod";
 import {
     POSTGRES_INT_MAX,
     idSchema,
 } from "../../shared/validation/ids.js";
+import { ORDER_STATUSES } from "./order.repository.js";
 
 export const orderBusinessParamsSchema = z.object({
     businessId: idSchema,
 });
+
+export const orderParamsSchema =
+    orderBusinessParamsSchema.extend({
+        orderId: idSchema,
+    });
 
 const quantitySchema = z
     .number()
@@ -34,6 +41,18 @@ export const createOrderSchema = z.strictObject({
         ),
 });
 
+export const listOrdersQuerySchema = z.object({
+    status: z.enum(ORDER_STATUSES).optional(),
+});
+
+export const updateOrderStatusSchema = z.strictObject({
+    status: z.enum(ORDER_STATUSES),
+});
+
 export type CreateOrderInput = z.infer<
     typeof createOrderSchema
+>;
+
+export type UpdateOrderStatusInput = z.infer<
+    typeof updateOrderStatusSchema
 >;
