@@ -10,8 +10,11 @@ export const ORDER_STATUSES = [
   "CANCELLED",
 ] as const;
 
+export const FULFILLMENT_TYPES = ["PICKUP", "DELIVERY"] as const;
+
 export type OrderSource = (typeof ORDER_SOURCES)[number];
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
+export type FulfillmentType = (typeof FULFILLMENT_TYPES)[number];
 
 export type OrderItem = {
   id: number;
@@ -29,6 +32,12 @@ export type Order = {
   orderNumber: number;
   source: OrderSource;
   status: OrderStatus;
+  fulfillmentType: FulfillmentType;
+  customerId: number | null;
+  customerName: string | null;
+  customerPhone: string | null;
+  deliveryAddress: string | null;
+  deliveryNotes: string | null;
   totalCents: number;
   items: OrderItem[];
   createdAt: Date;
@@ -46,6 +55,12 @@ export type NewOrderItem = {
 export type NewOrder = {
   source: OrderSource;
   status: OrderStatus;
+  fulfillmentType?: FulfillmentType;
+  customerId?: number | null;
+  customerName?: string | null;
+  customerPhone?: string | null;
+  deliveryAddress?: string | null;
+  deliveryNotes?: string | null;
   items: NewOrderItem[];
 };
 
@@ -55,6 +70,12 @@ type OrderRow = {
   order_number: number;
   source: OrderSource;
   status: OrderStatus;
+  fulfillment_type: FulfillmentType;
+  customer_id: number | null;
+  customer_name: string | null;
+  customer_phone: string | null;
+  delivery_address: string | null;
+  delivery_notes: string | null;
   total_cents: number;
   created_at: Date;
   updated_at: Date;
@@ -72,7 +93,7 @@ type OrderItemRow = {
 };
 
 const ORDER_COLUMNS =
-  "id, business_id, order_number, source, status, total_cents, created_at, updated_at";
+  "id, business_id, order_number, source, status, fulfillment_type, customer_id, customer_name, customer_phone, delivery_address, delivery_notes, total_cents, created_at, updated_at";
 
 const ITEM_COLUMNS =
   "id, order_id, variant_id, product_name, variant_name, quantity, unit_price_cents, subtotal_cents";
@@ -96,6 +117,12 @@ function toOrder(row: OrderRow, items: OrderItemRow[]): Order {
     orderNumber: row.order_number,
     source: row.source,
     status: row.status,
+    fulfillmentType: row.fulfillment_type,
+    customerId: row.customer_id,
+    customerName: row.customer_name,
+    customerPhone: row.customer_phone,
+    deliveryAddress: row.delivery_address,
+    deliveryNotes: row.delivery_notes,
     totalCents: row.total_cents,
     items: items.map(toOrderItem),
     createdAt: row.created_at,
@@ -182,10 +209,23 @@ export function createOrderRepository(db: Database) {
 
       const { rows } = await client.query<{ id: number }>(
         `INSERT INTO orders
-           (business_id, order_number, source, status, total_cents)
-         VALUES ($1, $2, $3, $4, 0)
+           (business_id, order_number, source, status, total_cents,
+            fulfillment_type, customer_id, customer_name, customer_phone,
+            delivery_address, delivery_notes)
+         VALUES ($1, $2, $3, $4, 0, $5, $6, $7, $8, $9, $10)
          RETURNING id`,
-        [businessId, orderNumber, input.source, input.status],
+        [
+          businessId,
+          orderNumber,
+          input.source,
+          input.status,
+          input.fulfillmentType ?? "PICKUP",
+          input.customerId ?? null,
+          input.customerName ?? null,
+          input.customerPhone ?? null,
+          input.deliveryAddress ?? null,
+          input.deliveryNotes ?? null,
+        ],
       );
 
       const orderId = rows[0]!.id;
