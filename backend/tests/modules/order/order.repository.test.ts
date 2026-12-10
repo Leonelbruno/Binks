@@ -382,4 +382,105 @@ describe("order repository", () => {
 
     expect(persisted?.status).toBe(applied[0]!.status);
   });
+
+  it("create sin modalidad guarda el pedido como PICKUP sin datos de entrega", async () => {
+    const business = await newBusiness();
+    const variant = await newVariant(business);
+
+    const order = await repo.create(business, orderInput([item(variant)]));
+
+    expect(order).toMatchObject({
+      fulfillmentType: "PICKUP",
+      customerId: null,
+      customerName: null,
+      customerPhone: null,
+      deliveryAddress: null,
+      deliveryNotes: null,
+    });
+  });
+
+  it("create guarda un DELIVERY con sus datos de entrega y list los devuelve", async () => {
+    const business = await newBusiness();
+    const variant = await newVariant(business);
+    const customer = await db.query<{ id: number }>(
+      "INSERT INTO customer (business_id, name, phone, address) VALUES ($1, 'Juan Perez', '2914111111', 'Alsina 123') RETURNING id",
+      [business],
+    );
+    const customerId = customer.rows[0]!.id;
+
+    const order = await repo.create(business, {
+      ...orderInput([item(variant)]),
+      fulfillmentType: "DELIVERY",
+      customerId,
+      customerName: "Juan Perez",
+      customerPhone: "2914111111",
+      deliveryAddress: "Mitre 456",
+      deliveryNotes: "Porton negro",
+    });
+
+    const expected = {
+      id: order.id,
+      fulfillmentType: "DELIVERY",
+      customerId,
+      customerName: "Juan Perez",
+      customerPhone: "2914111111",
+      deliveryAddress: "Mitre 456",
+      deliveryNotes: "Porton negro",
+    };
+
+    expect(order).toMatchObject(expected);
+    expect((await repo.list(business))[0]).toMatchObject(expected);
+  });
+
+  it("create rechaza un DELIVERY sin direccion sin dejar el pedido ni consumir numero", async () => {
+    const business = await newBusiness();
+    const variant = await newVariant(business);
+
+    await expect(
+      repo.create(business, {
+        ...orderInput([item(variant)]),
+        fulfillmentType: "DELIVERY",
+        customerName: "Juan Perez",
+        customerPhone: "2914111111",
+      }),
+    ).rejects.toMatchObject({
+      code: "23514",
+      constraint: "orders_delivery_data_check",
+    });
+
+    const retry = await repo.create(business, orderInput([item(variant)]));
+
+    expect(retry.orderNumber).toBe(1);
+  });
+
+  it("los datos de entrega del pedido no cambian al modificar el cliente", async () => {
+    const business = await newBusiness();
+    const variant = await newVariant(business);
+    const customer = await db.query<{ id: number }>(
+      "INSERT INTO customer (business_id, name, phone, address) VALUES ($1, 'Juan Perez', '2914111111', 'Alsina 123') RETURNING id",
+      [business],
+    );
+    const customerId = customer.rows[0]!.id;
+
+    const order = await repo.create(business, {
+      ...orderInput([item(variant)]),
+      fulfillmentType: "DELIVERY",
+      customerId,
+      customerName: "Juan Perez",
+      customerPhone: "2914111111",
+      deliveryAddress: "Alsina 123",
+    });
+
+    await db.query(
+      "UPDATE customer SET name = 'Otro Nombre', phone = '2914999999', address = 'Mitre 999' WHERE id = $1",
+      [customerId],
+    );
+
+    expect(await repo.findById(business, order.id)).toMatchObject({
+      customerId,
+      customerName: "Juan Perez",
+      customerPhone: "2914111111",
+      deliveryAddress: "Alsina 123",
+    });
+  });
 });
