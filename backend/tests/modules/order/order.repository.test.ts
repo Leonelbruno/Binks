@@ -269,6 +269,29 @@ describe("order repository", () => {
     expect(empty).toEqual([]);
   });
 
+  it("list con filtro de estado no devuelve pedidos de otro negocio", async () => {
+    const business = await newBusiness();
+    const otherBusiness = await newBusiness();
+
+    const variant = await newVariant(business);
+    const otherVariant = await newVariant(otherBusiness);
+
+    const ready = await repo.create(business, {
+      ...orderInput([item(variant)]),
+      status: "READY",
+    });
+
+    await repo.create(otherBusiness, {
+      ...orderInput([item(otherVariant)]),
+      status: "READY",
+    });
+
+    const filtered = await repo.list(business, { status: "READY" });
+
+    expect(filtered.map((order) => order.id)).toEqual([ready.id]);
+    expect(filtered.every((order) => order.businessId === business)).toBe(true);
+  });
+
   it("updateStatus actualiza el estado y devuelve el pedido con sus items", async () => {
     const business = await newBusiness();
     const variant = await newVariant(business);
