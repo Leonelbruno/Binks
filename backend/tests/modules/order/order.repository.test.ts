@@ -217,23 +217,14 @@ describe("order repository", () => {
     const variant = await newVariant(business);
     const otherVariant = await newVariant(otherBusiness);
 
-    const older = await repo.create(
-      business,
-      orderInput([item(variant)]),
-    );
+    const older = await repo.create(business, orderInput([item(variant)]));
 
-    const newer = await repo.create(
-      business,
-      {
-        ...orderInput([item(variant, 2)]),
-        status: "READY",
-      },
-    );
+    const newer = await repo.create(business, {
+      ...orderInput([item(variant, 2)]),
+      status: "READY",
+    });
 
-    await repo.create(
-      otherBusiness,
-      orderInput([item(otherVariant)]),
-    );
+    await repo.create(otherBusiness, orderInput([item(otherVariant)]));
 
     await db.query(
       "UPDATE orders SET created_at = now() - INTERVAL '2 minutes' WHERE business_id = $1 AND id = $2",
@@ -247,10 +238,7 @@ describe("order repository", () => {
 
     const orders = await repo.list(business);
 
-    expect(orders.map((order) => order.id)).toEqual([
-      newer.id,
-      older.id,
-    ]);
+    expect(orders.map((order) => order.id)).toEqual([newer.id, older.id]);
 
     expect(orders[0]!.items).toHaveLength(1);
     expect(orders[0]!.items[0]!.quantity).toBe(2);
@@ -260,18 +248,12 @@ describe("order repository", () => {
     const business = await newBusiness();
     const variant = await newVariant(business);
 
-    await repo.create(
-      business,
-      orderInput([item(variant)]),
-    );
+    await repo.create(business, orderInput([item(variant)]));
 
-    const ready = await repo.create(
-      business,
-      {
-        ...orderInput([item(variant)]),
-        status: "READY",
-      },
-    );
+    const ready = await repo.create(business, {
+      ...orderInput([item(variant)]),
+      status: "READY",
+    });
 
     const filtered = await repo.list(business, {
       status: "READY",
@@ -287,18 +269,39 @@ describe("order repository", () => {
     expect(empty).toEqual([]);
   });
 
+  it("list con filtro de estado no devuelve pedidos de otro negocio", async () => {
+    const business = await newBusiness();
+    const otherBusiness = await newBusiness();
+
+    const variant = await newVariant(business);
+    const otherVariant = await newVariant(otherBusiness);
+
+    const ready = await repo.create(business, {
+      ...orderInput([item(variant)]),
+      status: "READY",
+    });
+
+    await repo.create(otherBusiness, {
+      ...orderInput([item(otherVariant)]),
+      status: "READY",
+    });
+
+    const filtered = await repo.list(business, { status: "READY" });
+
+    expect(filtered.map((order) => order.id)).toEqual([ready.id]);
+    expect(filtered.every((order) => order.businessId === business)).toBe(true);
+  });
+
   it("updateStatus actualiza el estado y devuelve el pedido con sus items", async () => {
     const business = await newBusiness();
     const variant = await newVariant(business);
 
-    const order = await repo.create(
-      business,
-      orderInput([item(variant, 2)]),
-    );
+    const order = await repo.create(business, orderInput([item(variant, 2)]));
 
     const updated = await repo.updateStatus(
       business,
       order.id,
+      "IN_PROGRESS",
       "READY",
     );
 
@@ -310,10 +313,7 @@ describe("order repository", () => {
 
     expect(updated?.items).toHaveLength(1);
 
-    const persisted = await repo.findById(
-      business,
-      order.id,
-    );
+    const persisted = await repo.findById(business, order.id);
 
     expect(persisted?.status).toBe("READY");
   });
@@ -324,17 +324,62 @@ describe("order repository", () => {
 
     const variant = await newVariant(businessB);
 
-    const order = await repo.create(
-      businessB,
-      orderInput([item(variant)]),
-    );
+    const order = await repo.create(businessB, orderInput([item(variant)]));
 
     const result = await repo.updateStatus(
       businessA,
       order.id,
+      "IN_PROGRESS",
       "READY",
     );
 
     expect(result).toBeNull();
+
+    const persisted = await repo.findById(businessB, order.id);
+
+    expect(persisted?.status).toBe("IN_PROGRESS");
+  });
+
+  it("updateStatus no modifica el pedido si su estado ya no es el esperado", async () => {
+    const business = await newBusiness();
+    const variant = await newVariant(business);
+
+    const order = await repo.create(business, orderInput([item(variant)]));
+
+    const result = await repo.updateStatus(
+      business,
+      order.id,
+      "READY",
+      "DELIVERED",
+    );
+
+    expect(result).toBeNull();
+
+    const persisted = await repo.findById(business, order.id);
+
+    expect(persisted?.status).toBe("IN_PROGRESS");
+  });
+
+  it("updateStatus aplica un solo cambio cuando dos llegan en simultaneo", async () => {
+    const business = await newBusiness();
+    const variant = await newVariant(business);
+
+    const order = await repo.create(business, {
+      ...orderInput([item(variant)]),
+      status: "READY",
+    });
+
+    const results = await Promise.all([
+      repo.updateStatus(business, order.id, "READY", "DELIVERED"),
+      repo.updateStatus(business, order.id, "READY", "CANCELLED"),
+    ]);
+
+    const applied = results.filter((result) => result !== null);
+
+    expect(applied).toHaveLength(1);
+
+    const persisted = await repo.findById(business, order.id);
+
+    expect(persisted?.status).toBe(applied[0]!.status);
   });
 });
