@@ -1,4 +1,3 @@
-
 import type { Database, Queryable } from "../../shared/database/queryable.js";
 
 export const ORDER_SOURCES = ["LOCAL", "WHATSAPP", "PEDIDOS_YA"] as const;
@@ -173,10 +172,7 @@ async function insertItems(
 }
 
 export function createOrderRepository(db: Database) {
-  async function create(
-    businessId: number,
-    input: NewOrder,
-  ): Promise<Order> {
+  async function create(businessId: number, input: NewOrder): Promise<Order> {
     const client = await db.connect();
 
     try {
@@ -280,14 +276,15 @@ export function createOrderRepository(db: Database) {
   async function updateStatus(
     businessId: number,
     orderId: number,
-    status: OrderStatus,
+    fromStatus: OrderStatus,
+    toStatus: OrderStatus,
   ): Promise<Order | null> {
     const { rows } = await db.query<OrderRow>(
       `UPDATE orders
-       SET status = $3, updated_at = now()
-       WHERE business_id = $1 AND id = $2
+       SET status = $4
+       WHERE business_id = $1 AND id = $2 AND status = $3
        RETURNING ${ORDER_COLUMNS}`,
-      [businessId, orderId, status],
+      [businessId, orderId, fromStatus, toStatus],
     );
 
     const orderRow = rows[0];
