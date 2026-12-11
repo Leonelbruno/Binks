@@ -6,6 +6,7 @@ export const MOCK_ORDERS: Order[] = [
   {
     id: 1,
     orderNumber: 101,
+    fulfillmentType: 'PICKUP',
     source: 'LOCAL',
     status: 'IN_PROGRESS',
     totalCents: 1850000,
@@ -18,6 +19,7 @@ export const MOCK_ORDERS: Order[] = [
   {
     id: 2,
     orderNumber: 102,
+    fulfillmentType: 'PICKUP',
     source: 'WHATSAPP',
     status: 'IN_PROGRESS',
     totalCents: 960000,
@@ -27,6 +29,7 @@ export const MOCK_ORDERS: Order[] = [
   {
     id: 3,
     orderNumber: 99,
+    fulfillmentType: 'DELIVERY',
     source: 'PEDIDOS_YA',
     status: 'READY',
     totalCents: 1240000,
@@ -36,6 +39,7 @@ export const MOCK_ORDERS: Order[] = [
   {
     id: 4,
     orderNumber: 98,
+    fulfillmentType: 'DELIVERY',
     source: 'WHATSAPP',
     status: 'OUT_FOR_DELIVERY',
     totalCents: 2100000,
@@ -48,6 +52,7 @@ export const MOCK_ORDERS: Order[] = [
   {
     id: 5,
     orderNumber: 95,
+    fulfillmentType: 'PICKUP',
     source: 'LOCAL',
     status: 'DELIVERED',
     totalCents: 720000,
