@@ -1,6 +1,7 @@
 import type { OrderStatus } from './order-status.types'
 
 export type OrderSource = 'LOCAL' | 'WHATSAPP' | 'PEDIDOS_YA'
+export type FulfillmentType = 'PICKUP' | 'DELIVERY'
 
 export type OrderItem = {
   variantId: number
@@ -15,6 +16,7 @@ export type Order = {
   orderNumber: number
   source: OrderSource
   status: OrderStatus
+  fulfillmentType: FulfillmentType
   totalCents: number
   items: OrderItem[]
   createdAt: string
