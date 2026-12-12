@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useOutletContext } from 'react-router-dom'
 import OrderStatusTabs from '../components/OrderStatusTabs/OrderStatusTabs'
 import OrdersList from '../components/OrdersList/OrdersList'
 import { ORDER_STATUS_TABS } from '../config/orderStatusTabs'
 import { MOCK_ORDERS } from '../mocks/orders.mock'
 import type { OrderStatus } from '../types/order-status.types'
+import type { OrdersOutletContext } from '../types/orders-outlet-context'
 import type { Order } from '../types/order.types'
 import styles from './OrdersPage.module.css'
 
@@ -17,13 +18,12 @@ function countByStatus(orders: Order[]) {
 }
 
 function OrdersPage() {
-  // Provisorio: los pedidos salen de datos de prueba y el tab elegido vive acá.
-  // Las tareas de API y "Mantener el filtro o tab seleccionado" reemplazan estas dos líneas.
+  // La selección vive en AppLayout para conservarse al navegar por la aplicación.
   const orders = MOCK_ORDERS
-  const [selectedStatus, setSelectedStatus] = useState<OrderStatus>('IN_PROGRESS')
+  const { selectedOrderStatus, setSelectedOrderStatus } = useOutletContext<OrdersOutletContext>()
 
-  const visibleOrders = orders.filter((order) => order.status === selectedStatus)
-  const selectedLabel = ORDER_STATUS_TABS.find((tab) => tab.status === selectedStatus)?.label ?? ''
+  const visibleOrders = orders.filter((order) => order.status === selectedOrderStatus)
+  const selectedLabel = ORDER_STATUS_TABS.find((tab) => tab.status === selectedOrderStatus)?.label ?? ''
 
   return (
     <section className={styles.page} aria-labelledby="orders-title">
@@ -33,8 +33,8 @@ function OrdersPage() {
       </header>
 
       <OrderStatusTabs
-        selectedStatus={selectedStatus}
-        onSelectStatus={setSelectedStatus}
+        selectedStatus={selectedOrderStatus}
+        onSelectStatus={setSelectedOrderStatus}
         counts={countByStatus(orders)}
       />
 

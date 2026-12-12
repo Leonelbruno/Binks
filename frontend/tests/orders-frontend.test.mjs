@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Children, createElement, isValidElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom'
 import { createServer } from 'vite'
 
 function findButtons(element) {
@@ -21,8 +22,32 @@ test('flujo frontend de Pedidos', async (suite) => {
     server.ssrLoadModule('/src/features/orders/config/orderStatusTabs.ts'),
   ])
 
+  const { default: AppLayout } = await server.ssrLoadModule('/src/layouts/AppLayout/AppLayout.tsx')
+
+  function renderOrdersPage(selectedOrderStatus) {
+    function TestLayout() {
+      return createElement(Outlet, {
+        context: { selectedOrderStatus, setSelectedOrderStatus() {} },
+      })
+    }
+
+    return renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: ['/pedidos'] }, createElement(
+      Routes,
+      null,
+      createElement(Route, { path: '/', element: createElement(TestLayout) },
+        createElement(Route, { path: 'pedidos', element: createElement(OrdersPage) }),
+      ),
+    )))
+  }
+
   await suite.test('OrdersPage muestra encabezado, pestañas, cantidades y pedidos del estado inicial', () => {
-    const markup = renderToStaticMarkup(createElement(OrdersPage))
+    const markup = renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: ['/pedidos'] }, createElement(
+      Routes,
+      null,
+      createElement(Route, { path: '/', element: createElement(AppLayout) },
+        createElement(Route, { path: 'pedidos', element: createElement(OrdersPage) }),
+      ),
+    )))
 
     assert.match(markup, /<h1 id="orders-title">Pedidos<\/h1>/)
     assert.match(markup, /Seguí cada pedido desde que entra hasta que se entrega/)
@@ -34,6 +59,17 @@ test('flujo frontend de Pedidos', async (suite) => {
     assert.match(markup, /Pedido #101/)
     assert.match(markup, /Pedido #102/)
     assert.doesNotMatch(markup, /Pedido #99/)
+  })
+
+  await suite.test('OrdersPage filtra el contenido y refleja la pestaña seleccionada', () => {
+    const readyMarkup = renderOrdersPage('READY')
+    assert.match(readyMarkup, /aria-pressed="true">Listos/)
+    assert.match(readyMarkup, /Pedido #99/)
+    assert.doesNotMatch(readyMarkup, /Pedido #101/)
+
+    const cancelledMarkup = renderOrdersPage('CANCELLED')
+    assert.match(cancelledMarkup, /aria-pressed="true">Cancelados/)
+    assert.match(cancelledMarkup, /role="status">No hay pedidos cancelados\.<\/p>/)
   })
 
   await suite.test('OrderStatusTabs muestra estados, selección y cantidades y emite la selección', () => {
