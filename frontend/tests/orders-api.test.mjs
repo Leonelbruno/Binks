@@ -22,7 +22,7 @@ test('getOrders carga pedidos y permite reintentos tras respuestas exitosas o fa
   const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
 
   try {
-    const { getOrders } = await server.ssrLoadModule('/src/features/orders/services/orders.service.ts')
+    const { getOrders, updateOrderStatus } = await server.ssrLoadModule('/src/features/orders/services/orders.service.ts')
     const { ApiError } = await server.ssrLoadModule('/src/shared/services/api.ts')
     let requests = 0
     globalThis.fetch = async (url, options) => {
@@ -52,6 +52,18 @@ test('getOrders carga pedidos y permite reintentos tras respuestas exitosas o fa
       await assert.rejects(getOrders(42, new AbortController().signal), (error) => error instanceof ApiError && error.status === 503)
       await assert.rejects(getOrders(42, new AbortController().signal), (error) => error instanceof ApiError && error.status === 503)
       assert.equal(requests, 5)
+    })
+
+    await t.test('updateOrderStatus usa el PATCH existente y devuelve el pedido actualizado', async () => {
+      const updatedOrder = { ...orders[0], status: 'READY' }
+      globalThis.fetch = async (url, options) => {
+        assert.equal(url, 'https://api.example.test/api/businesses/42/orders/41/status')
+        assert.equal(options.method, 'PATCH')
+        assert.deepEqual(JSON.parse(options.body), { status: 'READY' })
+        return Response.json({ data: updatedOrder })
+      }
+
+      assert.deepEqual(await updateOrderStatus(42, 41, 'READY'), updatedOrder)
     })
   } finally {
     if (originalBusinessId === undefined) delete process.env.VITE_BUSINESS_ID
