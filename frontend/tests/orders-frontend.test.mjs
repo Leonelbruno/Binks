@@ -32,6 +32,7 @@ test('flujo frontend de Pedidos', async (suite) => {
     server.ssrLoadModule('/src/features/orders/config/orderStatusTabs.ts'),
     server.ssrLoadModule('/src/features/orders/components/OrdersFeedback/OrdersFeedback.tsx'),
   ])
+  const { default: OrderCard } = await server.ssrLoadModule('/src/features/orders/components/OrderCard/OrderCard.tsx')
 
   const { default: AppLayout } = await server.ssrLoadModule('/src/layouts/AppLayout/AppLayout.tsx')
 
@@ -88,6 +89,33 @@ test('flujo frontend de Pedidos', async (suite) => {
     assert.match(successMarkup, /Pedido #99/)
     assert.doesNotMatch(successMarkup, /Pedido #101/)
 
+    const updatedOrders = MOCK_ORDERS.map((order) => order.id === 1 ? { ...order, status: 'READY' } : order)
+    const currentTabMarkup = renderToStaticMarkup(createElement(OrdersPageContent, {
+      ...sharedProps,
+      selectedOrderStatus: 'IN_PROGRESS',
+      state: { status: 'success', orders: updatedOrders },
+    }))
+    assert.match(currentTabMarkup, /aria-pressed="true">En curso/)
+    assert.match(currentTabMarkup, /Pedido #102/)
+    assert.doesNotMatch(currentTabMarkup, /Pedido #101/)
+
+    const refreshFailureMarkup = renderToStaticMarkup(createElement(OrdersPageContent, {
+      ...sharedProps,
+      selectedOrderStatus: 'IN_PROGRESS',
+      state: { status: 'success', orders: MOCK_ORDERS, refreshError: true },
+    }))
+    assert.match(refreshFailureMarkup, /El estado del pedido se actualizó, pero no se pudo actualizar la lista/)
+    assert.match(refreshFailureMarkup, /Pedido #101/)
+    assert.match(refreshFailureMarkup, /aria-pressed="true">En curso/)
+
+    const updateFailureMarkup = renderToStaticMarkup(createElement(OrdersPageContent, {
+      ...sharedProps,
+      state: { status: 'success', orders: MOCK_ORDERS },
+      statusChangeError: true,
+    }))
+    assert.match(updateFailureMarkup, /No se pudo actualizar el estado del pedido/)
+    assert.match(updateFailureMarkup, /Pedido #99/)
+
     const errorMarkup = renderToStaticMarkup(createElement(OrdersPageContent, {
       ...sharedProps,
       retry() {},
@@ -139,14 +167,27 @@ test('flujo frontend de Pedidos', async (suite) => {
     const { MOCK_ORDERS } = await server.ssrLoadModule('/src/features/orders/mocks/orders.mock.ts')
 
     await t.test('lista los pedidos recibidos', () => {
+      const onStatusChange = () => {}
+      const list = OrdersList({
+        orders: MOCK_ORDERS.slice(0, 2),
+        emptyMessage: 'No hay pedidos.',
+        onStatusChange,
+        updatingOrderId: 1,
+      })
+      const cards = Children.toArray(list.props.children).map((item) => Children.only(item.props.children))
+      assert.equal(cards[0].type, OrderCard)
+      assert.equal(cards[0].props.onStatusChange, onStatusChange)
+      assert.equal(cards[0].props.isUpdating, true)
+      assert.equal(cards[1].props.isUpdating, false)
+
       const markup = renderToStaticMarkup(createElement(OrdersList, {
         orders: MOCK_ORDERS.slice(0, 2),
         emptyMessage: 'No hay pedidos.',
       }))
 
       assert.match(markup, /<ul/)
-      assert.match(markup, /aria-label="Pedido 101"/)
-      assert.match(markup, /aria-label="Pedido 102"/)
+      assert.match(markup, /aria-label="Pedido #101"/)
+      assert.match(markup, /aria-label="Pedido #102"/)
       assert.match(markup, /\$ 18\.500,00/)
       assert.doesNotMatch(markup, /No hay pedidos\./)
     })

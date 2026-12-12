@@ -6,6 +6,7 @@ import { businessId } from '../config/business'
 import { apiUrl } from '../../../shared/config/api'
 import { ORDER_STATUS_TABS } from '../config/orderStatusTabs'
 import { useOrders } from '../hooks/useOrders'
+import { useOrderStatusChange } from '../hooks/useOrderStatusChange'
 import type { OrdersState } from '../hooks/useOrders'
 import type { OrderStatus } from '../types/order-status.types'
 import type { OrdersOutletContext } from '../types/orders-outlet-context'
@@ -24,9 +25,20 @@ function countByStatus(orders: Order[]) {
 type OrdersPageContentProps = OrdersOutletContext & {
   state: OrdersState
   retry: (() => void) | null
+  onStatusChange?: (orderId: number, status: OrderStatus) => void
+  updatingOrderId?: number | null
+  statusChangeError?: boolean
 }
 
-export function OrdersPageContent({ state, retry, selectedOrderStatus, setSelectedOrderStatus }: OrdersPageContentProps) {
+export function OrdersPageContent({
+  state,
+  retry,
+  selectedOrderStatus,
+  setSelectedOrderStatus,
+  onStatusChange,
+  updatingOrderId,
+  statusChangeError = false,
+}: OrdersPageContentProps) {
   const header = (
     <header className={styles.header}>
       <h1 id="orders-title">Pedidos</h1>
@@ -65,6 +77,15 @@ export function OrdersPageContent({ state, retry, selectedOrderStatus, setSelect
     <section className={styles.page} aria-labelledby="orders-title">
       {header}
 
+      {statusChangeError && (
+        <OrdersFeedback error>No se pudo actualizar el estado del pedido. La lista no se modificó.</OrdersFeedback>
+      )}
+      {state.refreshError && (
+        <OrdersFeedback error onRetry={retry ?? undefined}>
+          El estado del pedido se actualizó, pero no se pudo actualizar la lista. Intentá reintentar.
+        </OrdersFeedback>
+      )}
+
       <OrderStatusTabs
         selectedStatus={selectedOrderStatus}
         onSelectStatus={setSelectedOrderStatus}
@@ -74,6 +95,8 @@ export function OrdersPageContent({ state, retry, selectedOrderStatus, setSelect
       <OrdersList
         orders={visibleOrders}
         emptyMessage={`No hay pedidos ${selectedLabel.toLowerCase()}.`}
+        onStatusChange={onStatusChange}
+        updatingOrderId={updatingOrderId}
       />
     </section>
   )
@@ -100,12 +123,16 @@ function OrdersPage() {
 }
 
 function OrdersData({ businessId, selectedOrderStatus, setSelectedOrderStatus }: OrdersOutletContext & { businessId: number }) {
-  const { state, retry } = useOrders(businessId)
+  const { state, retry, refetch } = useOrders(businessId)
+  const { onStatusChange, updatingOrderId, statusChangeError } = useOrderStatusChange(businessId, refetch)
   return <OrdersPageContent
     state={state}
     retry={retry}
     selectedOrderStatus={selectedOrderStatus}
     setSelectedOrderStatus={setSelectedOrderStatus}
+    onStatusChange={onStatusChange}
+    updatingOrderId={updatingOrderId}
+    statusChangeError={statusChangeError}
   />
 }
 

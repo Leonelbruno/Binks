@@ -1,13 +1,16 @@
-import { formatPrice } from '../../../../shared/utils/formatPrice'
+import OrderCard from '../OrderCard/OrderCard'
+import type { OrderStatus } from '../../types/order-status.types'
 import type { Order } from '../../types/order.types'
 import styles from './OrdersList.module.css'
 
 type Props = {
   orders: Order[]
   emptyMessage: string
+  onStatusChange?: (orderId: Order['id'], nextStatus: OrderStatus) => void
+  updatingOrderId?: Order['id'] | null
 }
 
-export default function OrdersList({ orders, emptyMessage }: Props) {
+export default function OrdersList({ orders, emptyMessage, onStatusChange, updatingOrderId }: Props) {
   if (orders.length === 0) {
     return <p className={styles.empty} role="status">{emptyMessage}</p>
   }
@@ -16,11 +19,11 @@ export default function OrdersList({ orders, emptyMessage }: Props) {
     <ul className={styles.list}>
       {orders.map((order) => (
         <li key={order.id}>
-          {/* Resumen provisorio: se reemplaza por <OrderCard order={order} /> cuando esté esa tarea. */}
-          <article className={styles.placeholder} aria-label={`Pedido ${order.orderNumber}`}>
-            <strong>Pedido #{order.orderNumber}</strong>
-            <span>$ {formatPrice(order.totalCents)}</span>
-          </article>
+          <OrderCard
+            order={order}
+            onStatusChange={onStatusChange}
+            isUpdating={order.id === updatingOrderId}
+          />
         </li>
       ))}
     </ul>
