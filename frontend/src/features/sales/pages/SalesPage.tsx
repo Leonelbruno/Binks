@@ -1,10 +1,10 @@
 import { useReducer, useState } from 'react'
 import { apiUrl } from '../../../shared/config/api'
+import { businessId } from '../../../shared/config/business'
 import { ApiError } from '../../../shared/services/api'
+import FeedbackMessage from '../../../shared/components/FeedbackMessage/FeedbackMessage'
 import CatalogBrowser from '../components/CatalogBrowser/CatalogBrowser'
-import CatalogFeedback from '../components/CatalogFeedback/CatalogFeedback'
 import CurrentOrderPanel from '../components/CurrentOrderPanel/CurrentOrderPanel'
-import { businessId } from '../config/business'
 import { orderReducer } from '../hooks/useCurrentOrder'
 import { useCatalog } from '../hooks/useCatalog'
 import { createOrder } from '../services/order.service'
@@ -15,7 +15,7 @@ function BusinessCatalog({ id, onAddVariant }: { id: number; onAddVariant: (item
   const { state, retry } = useCatalog(id)
 
   if (state.status === 'loading') {
-    return <CatalogFeedback>Cargando catálogo…</CatalogFeedback>
+    return <FeedbackMessage>Cargando catálogo…</FeedbackMessage>
   }
   if (state.status === 'error') {
     const status = state.error instanceof ApiError ? state.error.status : undefined
@@ -27,7 +27,7 @@ function BusinessCatalog({ id, onAddVariant }: { id: number; onAddVariant: (item
         : status === 401 || status === 403
           ? 'No tenés permiso para consultar este catálogo.'
           : 'No se pudo cargar el catálogo. Intentá nuevamente.'
-    return <CatalogFeedback error onRetry={canRetry ? retry : undefined}>{message}</CatalogFeedback>
+    return <FeedbackMessage error onRetry={canRetry ? retry : undefined}>{message}</FeedbackMessage>
   }
   return <CatalogBrowser catalog={state.catalog} onAddVariant={onAddVariant} />
 }
@@ -93,7 +93,7 @@ export default function SalesPage() {
       <div className={styles.layout}>
         <div className={styles.catalog}>
           {businessId === null || apiUrl === null
-            ? <CatalogFeedback error>El catálogo no está disponible porque falta completar una configuración de conexión válida.</CatalogFeedback>
+            ? <FeedbackMessage error>El catálogo no está disponible porque falta completar una configuración de conexión válida.</FeedbackMessage>
             : <BusinessCatalog key={businessId} id={businessId} onAddVariant={addVariantToOrder} />}
         </div>
 

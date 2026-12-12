@@ -32,7 +32,7 @@ test('getCatalog y cliente HTTP con respuestas simuladas', async (t) => {
     })
 
     await t.test('error con reintento se renderiza como alerta y botón', async () => {
-      const { default: Feedback } = await server.ssrLoadModule('/src/features/sales/components/CatalogFeedback/CatalogFeedback.tsx')
+      const { default: Feedback } = await server.ssrLoadModule('/src/shared/components/FeedbackMessage/FeedbackMessage.tsx')
       const html = renderToStaticMarkup(createElement(Feedback, { error: true, onRetry() {} }, 'No se pudo cargar el catálogo'))
       assert.match(html, /role="alert"/)
       assert.match(html, /<button type="button">Reintentar<\/button>/)

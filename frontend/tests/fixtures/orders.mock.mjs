@@ -1,8 +1,4 @@
-import type { Order } from '../types/order.types'
-
-// Datos de prueba para armar la pantalla sin depender de la API.
-// Hay pedidos en casi todos los estados; "Cancelados" queda vacío a propósito para ver el mensaje de lista vacía.
-export const MOCK_ORDERS: Order[] = [
+export const MOCK_ORDERS = [
   {
     id: 1,
     orderNumber: 101,

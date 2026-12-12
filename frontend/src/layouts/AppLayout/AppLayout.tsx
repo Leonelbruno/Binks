@@ -1,12 +1,8 @@
-import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
-import type { OrderStatus } from '../../features/orders/types/order-status.types'
 import { navItems } from './navItems'
 import styles from './AppLayout.module.css'
 
 function AppLayout() {
-  const [selectedOrderStatus, setSelectedOrderStatus] = useState<OrderStatus>('IN_PROGRESS')
-
   return (
     <div className={styles.layout}>
       <header className={styles.header}>
@@ -28,7 +24,7 @@ function AppLayout() {
       </header>
 
       <main className={styles.content}>
-        <Outlet context={{ selectedOrderStatus, setSelectedOrderStatus }} />
+        <Outlet />
       </main>
     </div>
   )

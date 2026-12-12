@@ -1,15 +1,15 @@
-import { useOutletContext } from 'react-router-dom'
-import OrderStatusTabs from '../components/OrderStatusTabs/OrderStatusTabs'
-import OrdersFeedback from '../components/OrdersFeedback/OrdersFeedback'
-import OrdersList from '../components/OrdersList/OrdersList'
-import { businessId } from '../config/business'
+import FeedbackMessage from '../../../shared/components/FeedbackMessage/FeedbackMessage'
+import { businessId } from '../../../shared/config/business'
 import { apiUrl } from '../../../shared/config/api'
+import OrderStatusTabs from '../components/OrderStatusTabs/OrderStatusTabs'
+import OrdersList from '../components/OrdersList/OrdersList'
 import { ORDER_STATUS_TABS } from '../config/orderStatusTabs'
 import { useOrders } from '../hooks/useOrders'
 import { useOrderStatusChange } from '../hooks/useOrderStatusChange'
+import { useOrdersFilter } from '../hooks/useOrdersFilter'
+import type { OrdersFilterState } from '../contexts/ordersFilterContext'
 import type { OrdersState } from '../hooks/useOrders'
 import type { OrderStatus } from '../types/order-status.types'
-import type { OrdersOutletContext } from '../types/orders-outlet-context'
 import type { Order } from '../types/order.types'
 import styles from './OrdersPage.module.css'
 
@@ -22,7 +22,7 @@ function countByStatus(orders: Order[]) {
   return counts
 }
 
-type OrdersPageContentProps = OrdersOutletContext & {
+type OrdersPageContentProps = OrdersFilterState & {
   state: OrdersState
   retry: (() => void) | null
   onStatusChange?: (orderId: number, status: OrderStatus) => void
@@ -50,7 +50,7 @@ export function OrdersPageContent({
     return (
       <section className={styles.page} aria-labelledby="orders-title">
         {header}
-        <OrdersFeedback>Cargando pedidos…</OrdersFeedback>
+        <FeedbackMessage className={styles.ordersFeedback} ariaLive="polite">Cargando pedidos…</FeedbackMessage>
       </section>
     )
   }
@@ -59,11 +59,11 @@ export function OrdersPageContent({
     return (
       <section className={styles.page} aria-labelledby="orders-title">
         {header}
-        <OrdersFeedback error onRetry={retry ?? undefined}>
+        <FeedbackMessage className={styles.ordersFeedback} ariaLive="polite" error onRetry={retry ?? undefined}>
           {retry
             ? 'No se pudieron cargar los pedidos. Intentá nuevamente.'
             : 'Los pedidos no están disponibles porque falta configurar la conexión.'}
-        </OrdersFeedback>
+        </FeedbackMessage>
       </section>
     )
   }
@@ -78,12 +78,14 @@ export function OrdersPageContent({
       {header}
 
       {statusChangeError && (
-        <OrdersFeedback error>No se pudo actualizar el estado del pedido. La lista no se modificó.</OrdersFeedback>
+        <FeedbackMessage className={styles.ordersFeedback} ariaLive="polite" error>
+          No se pudo actualizar el estado del pedido. La lista no se modificó.
+        </FeedbackMessage>
       )}
       {state.refreshError && (
-        <OrdersFeedback error onRetry={retry ?? undefined}>
+        <FeedbackMessage className={styles.ordersFeedback} ariaLive="polite" error onRetry={retry ?? undefined}>
           El estado del pedido se actualizó, pero no se pudo actualizar la lista. Intentá reintentar.
-        </OrdersFeedback>
+        </FeedbackMessage>
       )}
 
       <OrderStatusTabs
@@ -103,8 +105,7 @@ export function OrdersPageContent({
 }
 
 function OrdersPage() {
-  // La selección vive en AppLayout para conservarse al navegar por la aplicación.
-  const { selectedOrderStatus, setSelectedOrderStatus } = useOutletContext<OrdersOutletContext>()
+  const { selectedOrderStatus, setSelectedOrderStatus } = useOrdersFilter()
 
   if (businessId === null || apiUrl === null) {
     return <OrdersPageContent
@@ -122,7 +123,7 @@ function OrdersPage() {
   />
 }
 
-function OrdersData({ businessId, selectedOrderStatus, setSelectedOrderStatus }: OrdersOutletContext & { businessId: number }) {
+function OrdersData({ businessId, selectedOrderStatus, setSelectedOrderStatus }: OrdersFilterState & { businessId: number }) {
   const { state, retry, refetch } = useOrders(businessId)
   const { onStatusChange, updatingOrderId, statusChangeError } = useOrderStatusChange(businessId, refetch)
   return <OrdersPageContent
