@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Children, createElement, isValidElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { createServer } from 'vite'
 
 function findButtons(element) {
@@ -12,35 +12,30 @@ function findButtons(element) {
 }
 
 test('flujo frontend de Pedidos', async (suite) => {
+  const originalBusinessId = process.env.VITE_BUSINESS_ID
+  const originalApiUrl = process.env.VITE_API_URL
+  process.env.VITE_BUSINESS_ID = '42'
+  process.env.VITE_API_URL = 'https://api.example.test'
   const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
-  suite.after(() => server.close())
+  suite.after(async () => {
+    await server.close()
+    if (originalBusinessId === undefined) delete process.env.VITE_BUSINESS_ID
+    else process.env.VITE_BUSINESS_ID = originalBusinessId
+    if (originalApiUrl === undefined) delete process.env.VITE_API_URL
+    else process.env.VITE_API_URL = originalApiUrl
+  })
 
-  const [{ default: OrdersPage }, { default: OrderStatusTabs }, { default: OrdersList }, { ORDER_STATUS_TABS }] = await Promise.all([
+  const [{ default: OrdersPage, OrdersPageContent }, { default: OrderStatusTabs }, { default: OrdersList }, { ORDER_STATUS_TABS }, { default: OrdersFeedback }] = await Promise.all([
     server.ssrLoadModule('/src/features/orders/pages/OrdersPage.tsx'),
     server.ssrLoadModule('/src/features/orders/components/OrderStatusTabs/OrderStatusTabs.tsx'),
     server.ssrLoadModule('/src/features/orders/components/OrdersList/OrdersList.tsx'),
     server.ssrLoadModule('/src/features/orders/config/orderStatusTabs.ts'),
+    server.ssrLoadModule('/src/features/orders/components/OrdersFeedback/OrdersFeedback.tsx'),
   ])
 
   const { default: AppLayout } = await server.ssrLoadModule('/src/layouts/AppLayout/AppLayout.tsx')
 
-  function renderOrdersPage(selectedOrderStatus) {
-    function TestLayout() {
-      return createElement(Outlet, {
-        context: { selectedOrderStatus, setSelectedOrderStatus() {} },
-      })
-    }
-
-    return renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: ['/pedidos'] }, createElement(
-      Routes,
-      null,
-      createElement(Route, { path: '/', element: createElement(TestLayout) },
-        createElement(Route, { path: 'pedidos', element: createElement(OrdersPage) }),
-      ),
-    )))
-  }
-
-  await suite.test('OrdersPage muestra encabezado, pestañas, cantidades y pedidos del estado inicial', () => {
+  await suite.test('OrdersPage muestra carga accesible antes de recibir los pedidos', () => {
     const markup = renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: ['/pedidos'] }, createElement(
       Routes,
       null,
@@ -51,25 +46,66 @@ test('flujo frontend de Pedidos', async (suite) => {
 
     assert.match(markup, /<h1 id="orders-title">Pedidos<\/h1>/)
     assert.match(markup, /Seguí cada pedido desde que entra hasta que se entrega/)
-    assert.match(markup, /aria-label="Filtrar pedidos por estado"/)
-    assert.equal([...markup.matchAll(/aria-pressed="true"/g)].length, 1)
-    assert.match(markup, /En curso<span[^>]*>2<\/span>/)
-    assert.match(markup, /Listos<span[^>]*>1<\/span>/)
-    assert.match(markup, /Cancelados<span[^>]*>0<\/span>/)
-    assert.match(markup, /Pedido #101/)
-    assert.match(markup, /Pedido #102/)
-    assert.doesNotMatch(markup, /Pedido #99/)
+    assert.match(markup, /role="status"[^>]*aria-live="polite"/)
+    assert.match(markup, /Cargando pedidos…/)
+    assert.doesNotMatch(markup, /Filtrar pedidos por estado/)
   })
 
-  await suite.test('OrdersPage filtra el contenido y refleja la pestaña seleccionada', () => {
-    const readyMarkup = renderOrdersPage('READY')
-    assert.match(readyMarkup, /aria-pressed="true">Listos/)
-    assert.match(readyMarkup, /Pedido #99/)
-    assert.doesNotMatch(readyMarkup, /Pedido #101/)
+  await suite.test('OrdersFeedback diferencia carga y error, y conecta la acción de retry', () => {
+    const loadingMarkup = renderToStaticMarkup(createElement(OrdersFeedback, null, 'Cargando pedidos…'))
+    assert.match(loadingMarkup, /role="status"/)
+    assert.match(loadingMarkup, /Cargando pedidos…/)
+    assert.doesNotMatch(loadingMarkup, /Reintentar/)
 
-    const cancelledMarkup = renderOrdersPage('CANCELLED')
-    assert.match(cancelledMarkup, /aria-pressed="true">Cancelados/)
-    assert.match(cancelledMarkup, /role="status">No hay pedidos cancelados\.<\/p>/)
+    let retries = 0
+    const errorElement = OrdersFeedback({
+      error: true,
+      onRetry: () => { retries += 1 },
+      children: 'No se pudieron cargar los pedidos. Intentá nuevamente.',
+    })
+    const retryButton = findButtons(errorElement)[0]
+    const errorMarkup = renderToStaticMarkup(errorElement)
+    assert.match(errorMarkup, /role="alert"/)
+    assert.match(errorMarkup, /No se pudieron cargar los pedidos/)
+    assert.equal(retryButton.props.children, 'Reintentar')
+    retryButton.props.onClick()
+    assert.equal(retries, 1)
+  })
+
+  await suite.test('OrdersPageContent muestra resultados exitosos, error reintentable y lista vacía como estados distintos', async () => {
+    const { MOCK_ORDERS } = await server.ssrLoadModule('/src/features/orders/mocks/orders.mock.ts')
+    const sharedProps = {
+      selectedOrderStatus: 'READY',
+      setSelectedOrderStatus() {},
+      retry() {},
+    }
+
+    const successMarkup = renderToStaticMarkup(createElement(OrdersPageContent, {
+      ...sharedProps,
+      state: { status: 'success', orders: MOCK_ORDERS },
+    }))
+    assert.match(successMarkup, /aria-pressed="true">Listos/)
+    assert.match(successMarkup, /Pedido #99/)
+    assert.doesNotMatch(successMarkup, /Pedido #101/)
+
+    const errorMarkup = renderToStaticMarkup(createElement(OrdersPageContent, {
+      ...sharedProps,
+      retry() {},
+      state: { status: 'error' },
+    }))
+    assert.match(errorMarkup, /role="alert"/)
+    assert.match(errorMarkup, /No se pudieron cargar los pedidos/)
+    assert.match(errorMarkup, /Reintentar/)
+    assert.doesNotMatch(errorMarkup, /Pedido #/)
+
+    const emptyMarkup = renderToStaticMarkup(createElement(OrdersPageContent, {
+      ...sharedProps,
+      selectedOrderStatus: 'CANCELLED',
+      state: { status: 'success', orders: MOCK_ORDERS },
+    }))
+    assert.match(emptyMarkup, /role="status">No hay pedidos cancelados\.<\/p>/)
+    assert.doesNotMatch(emptyMarkup, /Cargando pedidos/)
+
   })
 
   await suite.test('OrderStatusTabs muestra estados, selección y cantidades y emite la selección', () => {
