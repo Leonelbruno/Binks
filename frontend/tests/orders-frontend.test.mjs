@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { Children, createElement, isValidElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { createServer } from 'vite'
+
+function findButtons(element) {
+  if (!isValidElement(element)) return []
+  if (element.type === 'button') return [element]
+  return Children.toArray(element.props.children).flatMap(findButtons)
+}
+
+test('flujo frontend de Pedidos', async (suite) => {
+  const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
+  suite.after(() => server.close())
+
+  const [{ default: OrdersPage }, { default: OrderStatusTabs }, { default: OrdersList }, { ORDER_STATUS_TABS }] = await Promise.all([
+    server.ssrLoadModule('/src/features/orders/pages/OrdersPage.tsx'),
+    server.ssrLoadModule('/src/features/orders/components/OrderStatusTabs/OrderStatusTabs.tsx'),
+    server.ssrLoadModule('/src/features/orders/components/OrdersList/OrdersList.tsx'),
+    server.ssrLoadModule('/src/features/orders/config/orderStatusTabs.ts'),
+  ])
+
+  await suite.test('OrdersPage muestra encabezado, pestañas, cantidades y pedidos del estado inicial', () => {
+    const markup = renderToStaticMarkup(createElement(OrdersPage))
+
+    assert.match(markup, /<h1 id="orders-title">Pedidos<\/h1>/)
+    assert.match(markup, /Seguí cada pedido desde que entra hasta que se entrega/)
+    assert.match(markup, /aria-label="Filtrar pedidos por estado"/)
+    assert.equal([...markup.matchAll(/aria-pressed="true"/g)].length, 1)
+    assert.match(markup, /En curso<span[^>]*>2<\/span>/)
+    assert.match(markup, /Listos<span[^>]*>1<\/span>/)
+    assert.match(markup, /Cancelados<span[^>]*>0<\/span>/)
+    assert.match(markup, /Pedido #101/)
+    assert.match(markup, /Pedido #102/)
+    assert.doesNotMatch(markup, /Pedido #99/)
+  })
+
+  await suite.test('OrderStatusTabs muestra estados, selección y cantidades y emite la selección', () => {
+    const calls = []
+    const tabs = OrderStatusTabs({
+      selectedStatus: 'READY',
+      onSelectStatus: (status) => calls.push(status),
+      counts: { IN_PROGRESS: 2, READY: 1, OUT_FOR_DELIVERY: 0, DELIVERED: 4, CANCELLED: 0 },
+    })
+    const buttons = findButtons(tabs)
+
+    assert.deepEqual(buttons.map(({ props }) => props.children[0]), ORDER_STATUS_TABS.map(({ label }) => label))
+    assert.deepEqual(buttons.map(({ props }) => props['aria-pressed']), [false, true, false, false, false])
+    assert.deepEqual(buttons.map(({ props }) => props.children[1].props.children), [2, 1, 0, 4, 0])
+    buttons[2].props.onClick()
+    assert.deepEqual(calls, ['OUT_FOR_DELIVERY'])
+  })
+
+  await suite.test('OrderStatusTabs omite cantidades no recibidas y mantiene una etiqueta accesible', () => {
+    const markup = renderToStaticMarkup(createElement(OrderStatusTabs, {
+      selectedStatus: 'IN_PROGRESS',
+      onSelectStatus() {},
+    }))
+
+    assert.match(markup, /role="group" aria-label="Filtrar pedidos por estado"/)
+    assert.equal([...markup.matchAll(/aria-pressed="true"/g)].length, 1)
+    assert.doesNotMatch(markup, /class="[^"]*count/)
+  })
+
+  await suite.test('OrdersList muestra pedidos y montos, o un mensaje accesible cuando está vacía', async (t) => {
+    const { MOCK_ORDERS } = await server.ssrLoadModule('/src/features/orders/mocks/orders.mock.ts')
+
+    await t.test('lista los pedidos recibidos', () => {
+      const markup = renderToStaticMarkup(createElement(OrdersList, {
+        orders: MOCK_ORDERS.slice(0, 2),
+        emptyMessage: 'No hay pedidos.',
+      }))
+
+      assert.match(markup, /<ul/)
+      assert.match(markup, /aria-label="Pedido 101"/)
+      assert.match(markup, /aria-label="Pedido 102"/)
+      assert.match(markup, /\$ 18\.500,00/)
+      assert.doesNotMatch(markup, /No hay pedidos\./)
+    })
+
+    await t.test('informa de forma accesible que no hay pedidos', () => {
+      const markup = renderToStaticMarkup(createElement(OrdersList, {
+        orders: [],
+        emptyMessage: 'No hay pedidos cancelados.',
+      }))
+
+      assert.match(markup, /<p[^>]*role="status">No hay pedidos cancelados\.<\/p>/)
+      assert.doesNotMatch(markup, /<ul/)
+    })
+  })
+
+})
