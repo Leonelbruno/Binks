@@ -4,6 +4,7 @@ import { Children, createElement, isValidElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { createServer } from 'vite'
+import { MOCK_ORDERS } from './fixtures/orders.mock.mjs'
 
 function findButtons(element) {
   if (!isValidElement(element)) return []
@@ -25,22 +26,23 @@ test('flujo frontend de Pedidos', async (suite) => {
     else process.env.VITE_API_URL = originalApiUrl
   })
 
-  const [{ default: OrdersPage, OrdersPageContent }, { default: OrderStatusTabs }, { default: OrdersList }, { ORDER_STATUS_TABS }, { default: OrdersFeedback }] = await Promise.all([
+  const [{ default: OrdersPage, OrdersPageContent }, { default: OrderStatusTabs }, { default: OrdersList }, { ORDER_STATUS_TABS }, { default: FeedbackMessage }] = await Promise.all([
     server.ssrLoadModule('/src/features/orders/pages/OrdersPage.tsx'),
     server.ssrLoadModule('/src/features/orders/components/OrderStatusTabs/OrderStatusTabs.tsx'),
     server.ssrLoadModule('/src/features/orders/components/OrdersList/OrdersList.tsx'),
     server.ssrLoadModule('/src/features/orders/config/orderStatusTabs.ts'),
-    server.ssrLoadModule('/src/features/orders/components/OrdersFeedback/OrdersFeedback.tsx'),
+    server.ssrLoadModule('/src/shared/components/FeedbackMessage/FeedbackMessage.tsx'),
   ])
   const { default: OrderCard } = await server.ssrLoadModule('/src/features/orders/components/OrderCard/OrderCard.tsx')
 
   const { default: AppLayout } = await server.ssrLoadModule('/src/layouts/AppLayout/AppLayout.tsx')
+  const { OrdersFilterProvider } = await server.ssrLoadModule('/src/features/orders/providers/OrdersFilterProvider.tsx')
 
   await suite.test('OrdersPage muestra carga accesible antes de recibir los pedidos', () => {
     const markup = renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: ['/pedidos'] }, createElement(
       Routes,
       null,
-      createElement(Route, { path: '/', element: createElement(AppLayout) },
+      createElement(Route, { path: '/', element: createElement(OrdersFilterProvider, null, createElement(AppLayout)) },
         createElement(Route, { path: 'pedidos', element: createElement(OrdersPage) }),
       ),
     )))
@@ -52,14 +54,14 @@ test('flujo frontend de Pedidos', async (suite) => {
     assert.doesNotMatch(markup, /Filtrar pedidos por estado/)
   })
 
-  await suite.test('OrdersFeedback diferencia carga y error, y conecta la acción de retry', () => {
-    const loadingMarkup = renderToStaticMarkup(createElement(OrdersFeedback, null, 'Cargando pedidos…'))
+  await suite.test('FeedbackMessage diferencia carga y error, y conecta la acción de retry', () => {
+    const loadingMarkup = renderToStaticMarkup(createElement(FeedbackMessage, null, 'Cargando pedidos…'))
     assert.match(loadingMarkup, /role="status"/)
     assert.match(loadingMarkup, /Cargando pedidos…/)
     assert.doesNotMatch(loadingMarkup, /Reintentar/)
 
     let retries = 0
-    const errorElement = OrdersFeedback({
+    const errorElement = FeedbackMessage({
       error: true,
       onRetry: () => { retries += 1 },
       children: 'No se pudieron cargar los pedidos. Intentá nuevamente.',
@@ -74,7 +76,6 @@ test('flujo frontend de Pedidos', async (suite) => {
   })
 
   await suite.test('OrdersPageContent muestra resultados exitosos, error reintentable y lista vacía como estados distintos', async () => {
-    const { MOCK_ORDERS } = await server.ssrLoadModule('/src/features/orders/mocks/orders.mock.ts')
     const sharedProps = {
       selectedOrderStatus: 'READY',
       setSelectedOrderStatus() {},
@@ -164,8 +165,6 @@ test('flujo frontend de Pedidos', async (suite) => {
   })
 
   await suite.test('OrdersList muestra pedidos y montos, o un mensaje accesible cuando está vacía', async (t) => {
-    const { MOCK_ORDERS } = await server.ssrLoadModule('/src/features/orders/mocks/orders.mock.ts')
-
     await t.test('lista los pedidos recibidos', () => {
       const onStatusChange = () => {}
       const list = OrdersList({

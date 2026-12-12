@@ -12,3 +12,17 @@
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
 }
+
+.ordersFeedback.ordersFeedback {
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.ordersFeedback.ordersFeedback p {
+  margin: 0;
+}
+
+.ordersFeedback.ordersFeedback button {
+  color: var(--color-text);
+  cursor: pointer;
+}

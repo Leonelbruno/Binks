@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import FeedbackMessage from '../../../../shared/components/FeedbackMessage/FeedbackMessage'
 import type { Catalog } from '../../types/catalog.types'
-import CatalogFeedback from '../CatalogFeedback/CatalogFeedback'
 import styles from './CatalogBrowser.module.css'
 
 const priceFormatter = new Intl.NumberFormat('es-AR', {
@@ -76,7 +76,7 @@ export default function CatalogBrowser({ catalog, onAddVariant }: Props) {
   }
 
   if (catalog.categories.length === 0) {
-    return <CatalogFeedback>No hay productos disponibles en el catálogo.</CatalogFeedback>
+    return <FeedbackMessage>No hay productos disponibles en el catálogo.</FeedbackMessage>
   }
 
   const invalidSelection =
@@ -94,7 +94,7 @@ export default function CatalogBrowser({ catalog, onAddVariant }: Props) {
         </ol>
       </nav>
 
-      {invalidSelection && <CatalogFeedback>La selección ya no está disponible. Elegí una opción del catálogo.</CatalogFeedback>}
+      {invalidSelection && <FeedbackMessage>La selección ya no está disponible. Elegí una opción del catálogo.</FeedbackMessage>}
 
       <h2 ref={heading} tabIndex={-1}>
         {product ? `Variantes de ${product.name}` : category ? `Productos de ${category.name}` : 'Categorías'}
@@ -103,7 +103,7 @@ export default function CatalogBrowser({ catalog, onAddVariant }: Props) {
       {!category && (
         <>
           {catalog.categories.every((item) => item.products.length === 0) &&
-            <CatalogFeedback>No hay productos disponibles en las categorías.</CatalogFeedback>}
+            <FeedbackMessage>No hay productos disponibles en las categorías.</FeedbackMessage>}
           <ul className={styles.grid}>
             {catalog.categories.map((item) => (
               <li key={item.id}>
@@ -120,7 +120,7 @@ export default function CatalogBrowser({ catalog, onAddVariant }: Props) {
 
       {category && !product && (
         category.products.length === 0
-          ? <CatalogFeedback>No hay productos disponibles en esta categoría.</CatalogFeedback>
+          ? <FeedbackMessage>No hay productos disponibles en esta categoría.</FeedbackMessage>
           : <ul className={styles.grid}>
             {category.products.map((item) => (
               <li key={item.id}>
@@ -138,7 +138,7 @@ export default function CatalogBrowser({ catalog, onAddVariant }: Props) {
         <>
           {product.description && <p>{product.description}</p>}
           {product.variants.length === 0
-            ? <CatalogFeedback>Este producto no tiene variantes disponibles para seleccionar.</CatalogFeedback>
+            ? <FeedbackMessage>Este producto no tiene variantes disponibles para seleccionar.</FeedbackMessage>
             : <fieldset className={styles.variants}>
               <legend>Seleccioná una variante</legend>
               {product.variants.map((item) => (

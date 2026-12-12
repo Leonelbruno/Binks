@@ -70,19 +70,21 @@ test('AppLayout mantiene una navegación compartida para las rutas de la aplicac
     const router = createMemoryRouter(appRoutes, { initialEntries: ['/pedidos'] })
     try {
       const rootRoute = router.state.matches[0].route
-      const layoutElement = rootRoute.element
+      const providerElement = rootRoute.element
+      const layoutElement = providerElement.props.children
+      assert.equal(providerElement.type.name, 'OrdersFilterProvider')
       assert.equal(layoutElement.type.name, 'AppLayout')
 
       await router.navigate('/clientes')
       assert.equal(router.state.matches[0].route.id, rootRoute.id)
-      assert.strictEqual(router.state.matches[0].route.element, layoutElement)
+      assert.strictEqual(router.state.matches[0].route.element, providerElement)
       const customersMarkup = renderToStaticMarkup(createElement(RouterProvider, { router }))
       assert.match(customersMarkup, /<h1>Clientes<\/h1>/)
       assert.match(customersMarkup, /<a aria-current="page"[^>]*href="\/clientes"/)
 
       await router.navigate('/pedidos')
       assert.equal(router.state.matches[0].route.id, rootRoute.id)
-      assert.strictEqual(router.state.matches[0].route.element, layoutElement)
+      assert.strictEqual(router.state.matches[0].route.element, providerElement)
       const ordersMarkup = renderToStaticMarkup(createElement(RouterProvider, { router }))
       assert.match(ordersMarkup, /<h1 id="orders-title">Pedidos<\/h1>/)
       assert.match(ordersMarkup, /<a aria-current="page"[^>]*href="\/pedidos"/)

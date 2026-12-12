@@ -9,11 +9,12 @@ import ProductsPage from '../features/products/pages/ProductsPage'
 import BillingPage from '../features/billing/pages/BillingPage'
 import SettingsPage from '../features/settings/pages/SettingsPage'
 import NotFoundPage from './NotFoundPage'
+import { OrdersFilterProvider } from '../features/orders/providers/OrdersFilterProvider'
 
 export const appRoutes: RouteObject[] = [
   {
     path: '/',
-    element: <AppLayout />,
+    element: <OrdersFilterProvider><AppLayout /></OrdersFilterProvider>,
     children: [
       { index: true, element: <Navigate to="/caja" replace /> },
       { path: 'caja', element: <SalesPage /> },
