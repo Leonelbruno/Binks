@@ -3,7 +3,16 @@ import test from 'node:test'
 import { createServer } from 'vite'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, createMemoryRouter, RouterProvider } from 'react-router-dom'
+
+function renderSalesPage(SalesPage) {
+  const router = createMemoryRouter([{ path: '/caja', element: createElement(SalesPage) }], { initialEntries: ['/caja'] })
+  try {
+    return renderToStaticMarkup(createElement(RouterProvider, { router }))
+  } finally {
+    router.dispose()
+  }
+}
 
 // Origen e ID ficticios usados exclusivamente como fixtures; no hay conexiones reales.
 test('getCatalog y cliente HTTP con respuestas simuladas', async (t) => {
@@ -19,7 +28,7 @@ test('getCatalog y cliente HTTP con respuestas simuladas', async (t) => {
 
     await t.test('Caja muestra carga mientras la consulta está pendiente', async () => {
       const { default: SalesPage } = await server.ssrLoadModule('/src/features/sales/pages/SalesPage.tsx')
-      const html = renderToStaticMarkup(createElement(SalesPage))
+      const html = renderSalesPage(SalesPage)
       assert.match(html, /role="status"/)
       assert.match(html, /Cargando catálogo/)
     })
@@ -100,7 +109,7 @@ test('configuración ausente bloquea la consulta y muestra un mensaje', async ()
     const { getCatalog } = await server.ssrLoadModule('/src/features/sales/services/catalog.service.ts')
     await assert.rejects(getCatalog(42), (error) => error.code === 'CONFIGURATION_ERROR')
     const { default: SalesPage } = await server.ssrLoadModule('/src/features/sales/pages/SalesPage.tsx')
-    const html = renderToStaticMarkup(createElement(SalesPage))
+    const html = renderSalesPage(SalesPage)
     assert.match(html, /configuración de conexión válida/)
     assert.match(html, /role="alert"/)
     assert.equal(requests, 0)

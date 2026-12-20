@@ -9,6 +9,12 @@
   min-width: 0;
 }
 
+.order {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
 .catalog > * {
   margin-top: 0;
 }

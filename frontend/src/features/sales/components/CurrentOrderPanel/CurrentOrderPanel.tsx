@@ -11,6 +11,7 @@ type Props = {
   onClear: () => void
   onConfirm: () => void
   isConfirming?: boolean
+  registrationOpen?: boolean
 }
 
 export default function CurrentOrderPanel({
@@ -21,6 +22,7 @@ export default function CurrentOrderPanel({
   onClear,
   onConfirm,
   isConfirming = false,
+  registrationOpen = false,
 }: Props) {
   const isEmpty = items.length === 0
   const totalCents = items.reduce((sum, item) => sum + item.unitPriceCents * item.quantity, 0)
@@ -53,10 +55,10 @@ export default function CurrentOrderPanel({
       <p className={styles.note}>El precio final lo confirma el sistema al registrar el pedido.</p>
 
       <div className={styles.actions}>
-        <button type="button" className={styles.clear} onClick={onClear} disabled={isEmpty || isConfirming}>
+        <button type="button" className={styles.clear} onClick={onClear} disabled={isEmpty || isConfirming || registrationOpen}>
           Vaciar pedido
         </button>
-        <button type="button" className={styles.confirm} onClick={onConfirm} disabled={isEmpty || isConfirming}>
+        <button type="button" className={styles.confirm} onClick={onConfirm} disabled={isEmpty || isConfirming || registrationOpen}>
           {isConfirming ? 'Confirmando…' : 'Confirmar pedido'}
         </button>
       </div>
