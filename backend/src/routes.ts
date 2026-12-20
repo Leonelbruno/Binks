@@ -11,6 +11,11 @@ import { createCategoryRepository } from "./modules/category/category.repository
 import { createCategoryRouter } from "./modules/category/category.routes.js";
 import { createCategoryService } from "./modules/category/category.service.js";
 
+import { createCustomerController } from "./modules/customer/customer.controller.js";
+import { createCustomerRepository } from "./modules/customer/customer.repository.js";
+import { createCustomerRouter } from "./modules/customer/customer.routes.js";
+import { createCustomerService } from "./modules/customer/customer.service.js";
+
 import { createProductController } from "./modules/product/product.controller.js";
 import { createProductRepository } from "./modules/product/product.repository.js";
 import { createProductRouter } from "./modules/product/product.routes.js";
@@ -33,6 +38,7 @@ import { createOrderService } from "./modules/order/order.service.js";
 
 const businesses = createBusinessRepository(pool);
 const categories = createCategoryRepository(pool);
+const customers = createCustomerRepository(pool);
 const products = createProductRepository(pool);
 const variants = createProductVariantRepository(pool);
 const catalog = createCatalogRepository(pool);
@@ -46,6 +52,9 @@ const categoryService = createCategoryService({
   categories,
 });
 const categoryController = createCategoryController(categoryService);
+
+const customerService = createCustomerService({ businesses, customers });
+const customerController = createCustomerController(customerService);
 
 const catalogService = createCatalogService({
   businesses,
@@ -88,6 +97,11 @@ export const apiRouter = Router();
 apiRouter.use(
   "/businesses/:businessId/categories",
   createCategoryRouter(categoryController),
+);
+
+apiRouter.use(
+  "/businesses/:businessId/customers",
+  createCustomerRouter(customerController),
 );
 
 apiRouter.use(
