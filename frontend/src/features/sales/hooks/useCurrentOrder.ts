@@ -7,6 +7,14 @@ export type OrderAction =
   | { type: 'remove'; variantId: number }
   | { type: 'clear' }
 
+export function dispatchOrderAction(
+  lock: { current: boolean },
+  dispatch: (action: OrderAction) => void,
+  action: OrderAction,
+) {
+  if (!lock.current) dispatch(action)
+}
+
 export function orderReducer(state: CartItem[], action: OrderAction): CartItem[] {
   switch (action.type) {
     case 'add': {

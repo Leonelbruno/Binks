@@ -1,17 +1,19 @@
-import { useReducer, useState } from 'react'
+import { useReducer, useRef, useState } from 'react'
 import { apiUrl } from '../../../shared/config/api'
 import { businessId } from '../../../shared/config/business'
 import { ApiError } from '../../../shared/services/api'
 import FeedbackMessage from '../../../shared/components/FeedbackMessage/FeedbackMessage'
 import CatalogBrowser from '../components/CatalogBrowser/CatalogBrowser'
 import CurrentOrderPanel from '../components/CurrentOrderPanel/CurrentOrderPanel'
-import { orderReducer } from '../hooks/useCurrentOrder'
+import OrderCustomerSection from '../components/OrderCustomerSection/OrderCustomerSection'
+import { confirmOrderOnce, useOrderCustomer } from '../hooks/useOrderCustomer'
+import { dispatchOrderAction, orderReducer } from '../hooks/useCurrentOrder'
+import { useOrderNavigationGuard } from '../hooks/useOrderNavigationGuard'
 import { useCatalog } from '../hooks/useCatalog'
-import { createOrder } from '../services/order.service'
 import type { CartItem } from '../types/cart.types'
 import styles from './SalesPage.module.css'
 
-function BusinessCatalog({ id, onAddVariant }: { id: number; onAddVariant: (item: CartItem) => void }) {
+function BusinessCatalog({ id, onAddVariant }: { id: number; onAddVariant?: (item: CartItem) => void }) {
   const { state, retry } = useCatalog(id)
 
   if (state.status === 'loading') {
@@ -35,77 +37,91 @@ function BusinessCatalog({ id, onAddVariant }: { id: number; onAddVariant: (item
 export default function SalesPage() {
   const [items, dispatch] = useReducer(orderReducer, [])
   const [isConfirming, setIsConfirming] = useState(false)
+  const confirming = useRef(false)
+  const orderCustomer = useOrderCustomer(businessId)
+  const [orderVersion, setOrderVersion] = useState(0)
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
+  const navigationBlocked = useOrderNavigationGuard(
+    isConfirming || orderCustomer.isRegistering || orderCustomer.state.registrationOpen,
+    () => confirming.current || orderCustomer.isRegistrationPending() || orderCustomer.isRegistrationOpen(),
+  )
 
   const addVariantToOrder = (item: CartItem) => {
-    dispatch({ type: 'add', item })
+    dispatchOrderAction(confirming, dispatch, { type: 'add', item })
   }
 
   const handleIncrease = (variantId: number) => {
-    dispatch({ type: 'increase', variantId })
+    dispatchOrderAction(confirming, dispatch, { type: 'increase', variantId })
   }
 
   const handleDecrease = (variantId: number) => {
-    dispatch({ type: 'decrease', variantId })
+    dispatchOrderAction(confirming, dispatch, { type: 'decrease', variantId })
   }
 
   const handleRemove = (variantId: number) => {
-    dispatch({ type: 'remove', variantId })
+    dispatchOrderAction(confirming, dispatch, { type: 'remove', variantId })
+  }
+
+  const resetOrder = () => {
+    dispatch({ type: 'clear' })
+    orderCustomer.reset()
+    setOrderVersion((value) => value + 1)
   }
 
   const handleClear = () => {
-    dispatch({ type: 'clear' })
+    if (confirming.current || orderCustomer.isRegistrationPending() || orderCustomer.isRegistrationOpen()) return
+    resetOrder()
   }
 
   const handleConfirm = async () => {
-    if (items.length === 0 || isConfirming || businessId === null || apiUrl === null) {
+    if (items.length === 0 || confirming.current || orderCustomer.isRegistrationPending() || orderCustomer.isRegistrationOpen() || businessId === null || apiUrl === null) {
       return
     }
 
-    setIsConfirming(true)
     setFeedback(null)
-
-    try {
-      const created = await createOrder(
-        businessId,
-        items.map(({ variantId, quantity }) => ({ variantId, quantity })),
-      )
-      dispatch({ type: 'clear' })
-      setFeedback({
-        type: 'success',
-        message: created.orderNumber
-          ? `Pedido ${created.orderNumber} registrado correctamente.`
-          : 'Pedido registrado correctamente.',
-      })
-    } catch (error) {
-      setFeedback({
+    await confirmOrderOnce(confirming, businessId, orderCustomer.state, items, {
+      onPending: setIsConfirming,
+      onSuccess: (orderNumber) => {
+        resetOrder()
+        setFeedback({ type: 'success', message: orderNumber
+          ? `Pedido ${orderNumber} registrado correctamente.`
+          : 'Pedido registrado correctamente.' })
+      },
+      onError: (error) => setFeedback({
         type: 'error',
-        message: error instanceof ApiError ? error.message : 'No se pudo registrar el pedido.',
-      })
-    } finally {
-      setIsConfirming(false)
-    }
+        message: error instanceof Error ? error.message : 'No se pudo registrar el pedido.',
+      }),
+    })
   }
 
   return (
     <section aria-labelledby="sales-title">
       <h1 id="sales-title">Caja</h1>
+      {navigationBlocked && (
+        <FeedbackMessage error>Terminá la operación o cancelá el registro antes de salir de Caja.</FeedbackMessage>
+      )}
       <div className={styles.layout}>
-        <div className={styles.catalog}>
+        <div className={styles.catalog} inert={isConfirming} aria-busy={isConfirming}>
           {businessId === null || apiUrl === null
             ? <FeedbackMessage error>El catálogo no está disponible porque falta completar una configuración de conexión válida.</FeedbackMessage>
-            : <BusinessCatalog key={businessId} id={businessId} onAddVariant={addVariantToOrder} />}
+            : <BusinessCatalog key={businessId} id={businessId} onAddVariant={isConfirming ? undefined : addVariantToOrder} />}
         </div>
 
-        <CurrentOrderPanel
-          items={items}
-          onIncrease={handleIncrease}
-          onDecrease={handleDecrease}
-          onRemove={handleRemove}
-          onClear={handleClear}
-          onConfirm={handleConfirm}
-          isConfirming={isConfirming}
-        />
+        <div className={styles.order}>
+          {businessId !== null && apiUrl !== null && (
+            <OrderCustomerSection key={orderVersion} orderCustomer={orderCustomer} disabled={isConfirming} />
+          )}
+          <CurrentOrderPanel
+            items={items}
+            onIncrease={handleIncrease}
+            onDecrease={handleDecrease}
+            onRemove={handleRemove}
+            onClear={handleClear}
+            onConfirm={handleConfirm}
+            isConfirming={isConfirming || orderCustomer.isRegistering}
+            registrationOpen={orderCustomer.state.registrationOpen}
+          />
+        </div>
       </div>
 
       {feedback && (
