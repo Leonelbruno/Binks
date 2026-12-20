@@ -1,6 +1,7 @@
-import { ConflictError, NotFoundError } from "../../shared/errors/AppError.js";
+import { ConflictError, NotFoundError, ValidationError } from "../../shared/errors/AppError.js";
 
 import type { BusinessRepository } from "../business/business.repository.js";
+import type { CustomerRepository } from "../customer/customer.repository.js";
 import type { ProductVariantRepository } from "../product-variant/product-variant.repository.js";
 
 import type {
@@ -14,13 +15,14 @@ import type { CreateOrderInput } from "./order.schemas.js";
 
 type Dependencies = {
   businesses: BusinessRepository;
+  customers: CustomerRepository;
   variants: ProductVariantRepository;
   orders: OrderRepository;
 };
 
 const allowedTransitions: Record<OrderStatus, readonly OrderStatus[]> = {
   IN_PROGRESS: ["READY", "CANCELLED"],
-  READY: ["OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"],
+  READY: ["DELIVERED", "CANCELLED"],
   OUT_FOR_DELIVERY: ["DELIVERED"],
   DELIVERED: [],
   CANCELLED: [],
@@ -28,6 +30,7 @@ const allowedTransitions: Record<OrderStatus, readonly OrderStatus[]> = {
 
 export function createOrderService({
   businesses,
+  customers,
   variants,
   orders,
 }: Dependencies) {
@@ -39,6 +42,30 @@ export function createOrderService({
 
     if (!business) {
       throw new NotFoundError("Negocio no encontrado");
+    }
+
+    const fulfillmentType = input.fulfillmentType ?? "PICKUP";
+    const customerId = input.customerId ?? null;
+    const customer = customerId === null ? null : await customers.findById(businessId, customerId);
+    if (customerId !== null && !customer) {
+      throw new NotFoundError("Cliente no encontrado");
+    }
+
+    const customerName = customer ? customer.name : input.customerName ?? null;
+    const customerPhone = customer ? customer.phone : input.customerPhone ?? null;
+    const deliveryAddress = input.deliveryAddress !== undefined
+      ? input.deliveryAddress : customer?.address ?? null;
+    const deliveryNotes = input.deliveryNotes !== undefined
+      ? input.deliveryNotes : customer?.addressNotes ?? null;
+
+    if (fulfillmentType === "DELIVERY") {
+      const details = [];
+      if (!customerName?.trim()) details.push({ path: "customerName", message: "El nombre es obligatorio" });
+      if (!customerPhone) details.push({ path: "customerPhone", message: "El telefono es obligatorio" });
+      if (!deliveryAddress?.trim()) details.push({ path: "deliveryAddress", message: "La direccion es obligatoria" });
+      if (details.length > 0) {
+        throw new ValidationError("Datos de entrega incompletos", details);
+      }
     }
 
     const variantIds = input.items.map((item) => item.variantId);
@@ -81,6 +108,12 @@ export function createOrderService({
     const newOrder: NewOrder = {
       source: "LOCAL",
       status: "IN_PROGRESS",
+      fulfillmentType,
+      customerId,
+      customerName,
+      customerPhone,
+      deliveryAddress,
+      deliveryNotes,
       items: orderItems,
     };
 
@@ -117,7 +150,9 @@ export function createOrderService({
       throw new NotFoundError("Pedido no encontrado");
     }
 
-    const allowed = allowedTransitions[order.status];
+    const allowed = order.status === "READY" && order.fulfillmentType === "DELIVERY"
+      ? ["OUT_FOR_DELIVERY", "CANCELLED"]
+      : allowedTransitions[order.status];
 
     if (!allowed.includes(newStatus)) {
       throw new ConflictError(

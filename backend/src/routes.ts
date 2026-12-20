@@ -85,6 +85,7 @@ const productVariantController =
 
 const orderService = createOrderService({
   businesses,
+  customers,
   variants,
   orders,
 });

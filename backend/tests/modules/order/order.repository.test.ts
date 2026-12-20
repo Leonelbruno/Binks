@@ -448,6 +448,7 @@ describe("order repository", () => {
       constraint: "orders_delivery_data_check",
     });
 
+    expect(await repo.list(business)).toEqual([]);
     const retry = await repo.create(business, orderInput([item(variant)]));
 
     expect(retry.orderNumber).toBe(1);

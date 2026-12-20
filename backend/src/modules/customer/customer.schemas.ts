@@ -13,7 +13,7 @@ function normalizePhone(value: string): string {
   return value.replace(/[\s()-]/g, "").replace(/^\+54/, "");
 }
 
-const phoneSchema = z.string().transform(normalizePhone).pipe(
+export const phoneSchema = z.string().transform(normalizePhone).pipe(
   z.string().regex(/^[0-9]{6,15}$/, "El telefono debe tener entre 6 y 15 digitos"),
 );
 const phonePrefixSchema = z.string().transform(normalizePhone).pipe(
@@ -22,9 +22,9 @@ const phonePrefixSchema = z.string().transform(normalizePhone).pipe(
 const textSchema = z.string().trim().refine((value) => !value.includes("\u0000"), {
   message: "El texto no puede contener caracteres nulos",
 });
-const nameSchema = textSchema.min(1).max(100);
-const addressSchema = textSchema.min(1).max(500).nullable();
-const addressNotesSchema = textSchema.max(500).nullable();
+export const nameSchema = textSchema.min(1).max(100);
+export const addressSchema = textSchema.min(1).max(500).nullable();
+export const addressNotesSchema = textSchema.max(500).nullable();
 
 export const createCustomerSchema = z.strictObject({
   name: nameSchema,
