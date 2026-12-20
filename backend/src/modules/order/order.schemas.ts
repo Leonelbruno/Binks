@@ -4,7 +4,8 @@ import {
     POSTGRES_INT_MAX,
     idSchema,
 } from "../../shared/validation/ids.js";
-import { ORDER_STATUSES } from "./order.repository.js";
+import { FULFILLMENT_TYPES, ORDER_STATUSES } from "./order.repository.js";
+import { nameSchema, phoneSchema, addressSchema, addressNotesSchema } from "../customer/customer.schemas.js";
 
 export const orderBusinessParamsSchema = z.object({
     businessId: idSchema,
@@ -27,6 +28,12 @@ const orderItemSchema = z.strictObject({
 });
 
 export const createOrderSchema = z.strictObject({
+    fulfillmentType: z.enum(FULFILLMENT_TYPES).optional(),
+    customerId: z.number().int().min(1).max(POSTGRES_INT_MAX).nullable().optional(),
+    customerName: nameSchema.nullable().optional(),
+    customerPhone: phoneSchema.nullable().optional(),
+    deliveryAddress: addressSchema.optional(),
+    deliveryNotes: addressNotesSchema.optional(),
     items: z
         .array(orderItemSchema)
         .min(1, "El pedido debe tener al menos un item")

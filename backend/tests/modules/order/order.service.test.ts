@@ -21,6 +21,7 @@ describe("order service", () => {
 
     return {
       businesses,
+      customers: { findById: vi.fn() },
       variants,
       orders,
     };
@@ -84,6 +85,12 @@ describe("order service", () => {
     expect(deps.orders.create).toHaveBeenCalledWith(1, {
       source: "LOCAL",
       status: "IN_PROGRESS",
+      fulfillmentType: "PICKUP",
+      customerId: null,
+      customerName: null,
+      customerPhone: null,
+      deliveryAddress: null,
+      deliveryNotes: null,
       items: [
         {
           variantId: 10,
